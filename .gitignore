@@ -1,0 +1,25 @@
+# secrets and local config
+.env
+.env.*
+!.env.example
+
+# build output and dependencies
+target/
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+
+# runtime data (user uploads, cached model answers, logs)
+uploads/
+.llm_cache/
+*.log
+*.pdf
+out.json
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
