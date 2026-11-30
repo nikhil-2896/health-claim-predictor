@@ -1,0 +1,158 @@
+a.btn {
+  display: inline-block;
+  text-decoration: none;
+}
+
+select {
+  font: inherit;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.counters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.counter {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+
+.rule-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.8rem;
+}
+
+.rule-card.state-pending {
+  border-left-color: var(--warn);
+}
+
+.rule-card.state-rejected {
+  border-left-color: var(--danger);
+  opacity: 0.75;
+}
+
+.rule-card.state-confirmed,
+.rule-card.state-edited,
+.rule-card.state-accepted {
+  border-left-color: var(--ok);
+}
+
+.rule-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.rule-text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.tag {
+  flex-shrink: 0;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.tag-pending {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.tag-rejected {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.tag-confirmed,
+.tag-edited {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.review-reason {
+  margin: 0.4rem 0;
+  color: var(--warn);
+  font-size: 0.9rem;
+}
+
+.evidence {
+  margin: 0.5rem 0;
+  padding: 0.35rem 0.75rem;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-style: italic;
+}
+
+.source summary {
+  cursor: pointer;
+  color: var(--primary);
+  font-size: 0.85rem;
+}
+
+.clause-text {
+  white-space: pre-wrap;
+  background: var(--bg);
+  padding: 0.6rem 0.8rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.rule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.edit-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  margin-top: 0.6rem;
+}
+
+.edit-form .rule-actions,
+.edit-form .error {
+  flex-basis: 100%;
+}
+
+.group {
+  margin-bottom: 0.6rem;
+}
+
+.group > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.4rem 0;
+}
+
+.banner {
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--ok);
+  border-radius: 8px;
+  color: var(--ok);
+  margin-bottom: 1rem;
+}
+
+.banner-warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}
