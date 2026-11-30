@@ -1,0 +1,24 @@
+{
+  "rules": {
+    "sumInsured": 500000,
+    "remainingSumInsured": null,
+    "roomRentCapPerDay": 3000,
+    "coPayPercent": 10,
+    "initialWaitingDays": 30,
+    "specificWaitingMonths": { "cataract": 24 },
+    "subLimits": { "cataract": 40000 },
+    "exclusions": ["cosmetic surgery"],
+    "sourceClauseIds": { "ROOM_RENT_CAP": 12, "COPAY": 15 }
+  },
+  "input": {
+    "procedure": "knee replacement",
+    "accident": false,
+    "policyStartDate": "2025-01-01",
+    "admissionDate": "2026-06-01",
+    "daysInHospital": 3,
+    "roomRentPerDay": 5000,
+    "proportionalExpenses": 60000,
+    "otherExpenses": 20000,
+    "nonPayableAmount": 0
+  }
+}

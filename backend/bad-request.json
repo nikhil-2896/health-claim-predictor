@@ -1,0 +1,12 @@
+{
+  "rules": { "sumInsured": 500000, "coPayPercent": 150, "initialWaitingDays": 30 },
+  "input": {
+    "procedure": "",
+    "policyStartDate": "2025-01-01",
+    "admissionDate": "2026-06-01",
+    "daysInHospital": -2,
+    "roomRentPerDay": 5000,
+    "proportionalExpenses": 60000,
+    "otherExpenses": 20000
+  }
+}
