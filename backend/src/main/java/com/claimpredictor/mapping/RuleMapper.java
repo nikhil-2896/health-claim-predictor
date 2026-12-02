@@ -14,6 +14,8 @@ import com.claimpredictor.engine.RuleSet;
  * Turns a policy's confirmed rules into the RuleSet for ONE claim (one selected treatment).
  * Pure Java. Rules it cannot apply safely are reported as notes, never silently dropped:
  * a wrong rejection of a valid claim is the worst error this product can make.
+ * A co-pay or an initial waiting period that names a specific cover or benefit is never
+ * applied to every claim.
  */
 public final class RuleMapper {
 
@@ -56,7 +58,10 @@ public final class RuleMapper {
                     }
                 }
                 case "COPAY" -> {
-                    if (r.value() == null || !"PERCENT".equals(unit)) {
+                    if (hasKey(r)) {
+                        notes.add(coPayText(r) + " applies to '" + TreatmentAliases.normalize(r.key())
+                                + "' only, not to every claim, so it was not applied.");
+                    } else if (r.value() == null || !"PERCENT".equals(unit)) {
                         notes.add("A co-pay rule without a percentage was not applied.");
                     } else if ("ALWAYS".equals(condition)) {
                         coPay.offerMax(r.value(), r.sourceClauseId());
@@ -71,7 +76,10 @@ public final class RuleMapper {
                     }
                 }
                 case "INITIAL_WAITING" -> {
-                    if (r.value() != null && "DAYS".equals(unit)) {
+                    if (hasKey(r)) {
+                        notes.add(waitingText(r, unit) + " applies to '" + TreatmentAliases.normalize(r.key())
+                                + "' only, not to every claim, so it was not applied.");
+                    } else if (r.value() != null && "DAYS".equals(unit)) {
                         initialDays.offerMax(r.value(), r.sourceClauseId());
                     } else {
                         notes.add("An initial waiting period could not be read as a number of days and was not applied.");
@@ -168,6 +176,20 @@ public final class RuleMapper {
         return new MappedRules(ruleSet, matched, notes);
     }
 
+    private static boolean hasKey(RuleData r) {
+        return r.key() != null && !r.key().isBlank();
+    }
+
+    private static String coPayText(RuleData r) {
+        return r.value() == null
+                ? "A co-pay"
+                : "A co-pay of " + r.value().stripTrailingZeros().toPlainString() + "%";
+    }
+
+    private static String waitingText(RuleData r, String unit) {
+        return r.value() == null ? "A waiting period" : "A waiting period of " + describe(r.value(), unit);
+    }
+
     private static int whole(BigDecimal value) {
         return value.setScale(0, RoundingMode.CEILING).intValue();
     }
@@ -214,6 +236,8 @@ public final class RuleMapper {
             case "INR_PER_DAY" -> "INR " + number + " per day";
             case "PERCENT_OF_SUM_INSURED" -> number + "% of the sum insured";
             case "PERCENT_OF_SUM_INSURED_PER_DAY" -> number + "% of the sum insured per day";
+            case "DAYS" -> number + " days";
+            case "MONTHS" -> number + " months";
             default -> number;
         };
     }

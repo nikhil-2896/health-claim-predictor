@@ -4,31 +4,14 @@ from typing import Protocol
 
 from pydantic import ValidationError
 
+from app.clause_splitter import is_definition
 from app.llm import LlmBusy, LlmError, pydantic_schema
+from app.prompts import SYSTEM_PROMPT
 from app.risk_flags import add_risk_flags
 from app.rule_models import ExtractedRule, RejectedRule, RuleExtraction, VerifiedRule
 
-SYSTEM_PROMPT = """You extract structured rules from an Indian health insurance policy wording so that a claim calculator can use them.
-
-Rules for you:
-- Use ONLY the clauses provided. Never use outside knowledge and never guess. The section name shown with each clause is only a hint and can be wrong: decide from the clause text.
-- Extract only these rule types: ROOM_RENT_CAP, COPAY, INITIAL_WAITING, SPECIFIC_WAITING, PRE_EXISTING_WAITING, SUBLIMIT, EXCLUSION. Ignore everything else (bonuses, claim procedures, definitions, addresses, lists of covered procedures).
-- One rule per fact. A clause that lists several diseases or treatments gets one rule per list item.
-- "evidence" is a list of quotes. Each quote must be an exact, contiguous copy (max 300 characters) of text from the clause. Never paraphrase. For a list item give two quotes: the sentence that introduces the list, then the list item.
-- "clause_index" is the number n in [CLAUSE n] of the clause the rule comes from.
-- "value" is the number as written. If the amount is "as per Schedule" or not stated, use null.
-- "unit": INR, INR_PER_DAY, PERCENT (a percentage of the admissible claim, such as co-pay), PERCENT_OF_SUM_INSURED, PERCENT_OF_SUM_INSURED_PER_DAY, DAYS, MONTHS, or NONE (for exclusions).
-- Waiting periods: convert years to MONTHS (2 years = 24).
-- ROOM_RENT_CAP: a limit per day on room rent, room/boarding/nursing charges or ICU charges. Use key "room" or "icu". A total limit per illness or policy period is a SUBLIMIT instead.
-- SPECIFIC_WAITING: a disease or treatment that is not covered during the first N days, months or years. Do not also return an EXCLUSION for it.
-- EXCLUSION: a treatment, disease or cost the policy never pays for, based on wording in the clause itself. A bare list of procedure names with no wording about exclusion or non-payment is NOT an exclusion.
-- COPAY: the percentage of the admissible claim that the INSURED must pay. If a clause states the percentage the INSURER pays by plan or location, return COPAY with value = 100 minus that percentage, condition OTHER, and describe the plan or location in condition_text.
-- "key": the treatment, disease or room type the rule applies to, in lowercase (for example "cataract", "diabetes and related complications"). null if it applies to the whole policy.
-- "condition": when the rule applies: ALWAYS, NON_NETWORK_HOSPITAL, NETWORK_HOSPITAL, or OTHER (then explain in condition_text).
-- "confidence": HIGH if the clause states it explicitly, MEDIUM if you had to interpret the wording, LOW if unsure.
-- If a clause contains no relevant rule, return nothing for it. An empty list is a valid answer."""
-
 # Sections that never contain calculator rules (names are matched as substrings, lowercase).
+# A restarted list keeps its parent's name plus " (list n)", so these also cover continuations.
 _SKIP_SECTIONS = (
     "definition", "annexure", "appendix", "claims procedure", "claims submission",
     "claims processing", "grievance", "ombudsman", "communications", "subrogation",
@@ -40,9 +23,14 @@ _STRONG = (
     "room rent", "room charge", "room, board", "room category",
     "co-pay", "copay", "co pay", "co-payment", "copayment",
     "waiting period", "sub-limit", "sublimit", "sub limit",
-    "exclu", "not covered", "not payable", "not be payable",
+    "exclu", "excl0", "not covered", "not payable", "not be payable",
     "cataract", "pre-existing", "pre existing", "proportionate", "capping",
 )
+
+# Contact blocks (ombudsman offices) and item tables ("Sr. No / Item" rows) hold no rules.
+_CONTACT_RE = re.compile(r"ombudsman|\bfax\b|\btel\b\.?\s*:|e-?mail\s*:", re.IGNORECASE)
+_SR_NO_RE = re.compile(r"\bSr\.?\s*No\b", re.IGNORECASE)
+_NUMERIC_LINE_RE = re.compile(r"^\d{1,3}$")
 
 _TRANSLATE = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", "•": " "})
 _NUMBER_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
@@ -67,16 +55,28 @@ class ExtractionResult:
     clauses_sent: int
 
 
+def _is_contact_or_table(text: str) -> bool:
+    if _CONTACT_RE.search(text) or _SR_NO_RE.search(text):
+        return True
+    numeric_lines = sum(1 for line in text.splitlines() if _NUMERIC_LINE_RE.match(line.strip()))
+    return numeric_lines >= 5
+
+
 def is_relevant(clause: dict) -> bool:
     section = (clause.get("section") or "").lower()
+    text = clause["text"]
     if any(name in section for name in _SKIP_SECTIONS):
         return False  # definitions, annexures and procedures hold no calculator rules
+    if _is_contact_or_table(text):
+        return False  # checked before the exclusion shortcut: addresses can land under any heading
     if "exclusion" in section:
         return True
-    text = clause["text"].lower()
-    if any(keyword in text for keyword in _STRONG):
+    if is_definition(text):
+        return False
+    lowered = text.lower()
+    if any(keyword in lowered for keyword in _STRONG):
         return True
-    return "sum insured" in text and ("%" in text or "limit" in text)
+    return "sum insured" in lowered and ("%" in lowered or "limit" in lowered)
 
 
 def make_batches(clauses: list[dict], max_chars: int = 12000) -> list[list[dict]]:

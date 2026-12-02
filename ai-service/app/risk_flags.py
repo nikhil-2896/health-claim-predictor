@@ -9,6 +9,9 @@ _EXCEPTION_RE = re.compile(
 _PCT_SI_RE = re.compile(r"(\d+(?:\.\d+)?)\s*%\s*of\s*(?:the\s*)?sum\s*insured", re.IGNORECASE)
 _INR_RE = re.compile(r"(?:\bINR|\bRs\.?|₹)\s*([\d,]+)", re.IGNORECASE)
 
+# A co-pay or an initial waiting period that names a specific cover or benefit is not policy-wide.
+_POLICY_WIDE_TYPES = {"COPAY", "INITIAL_WAITING"}
+
 
 def _append_reason(rule: VerifiedRule, reason: str) -> VerifiedRule:
     combined = f"{rule.review_reason}; {reason}" if rule.review_reason else reason
@@ -31,13 +34,20 @@ def _figures(text: str) -> list[tuple[float, str, str]]:
 def add_risk_flags(rules: list[VerifiedRule], clause_text_by_index: dict[int, str]) -> list[VerifiedRule]:
     """
     Deterministic checks that do not depend on the model's own confidence:
-    1. EXCLUSION rules whose clause contains exception wording are flagged for review.
-    2. When a clause states a '% of sum insured' or INR limit that no rule covers, the
+    1. COPAY and INITIAL_WAITING rules that name a specific cover or benefit are flagged: they
+       must not be applied to every claim.
+    2. EXCLUSION rules whose clause contains exception wording are flagged for review.
+    3. When a clause states a '% of sum insured' or INR limit that no rule covers, the
        missing limit is added (flagged), because the policy pays the lower of the limits.
        The added rule's evidence is the exact text matched in the clause.
     """
     flagged: list[VerifiedRule] = []
     for rule in rules:
+        if rule.rule_type in _POLICY_WIDE_TYPES and rule.key and rule.key.strip():
+            rule = _append_reason(
+                rule,
+                f"names '{rule.key.strip()}', so it applies to that cover or benefit only, not to every claim",
+            )
         if rule.rule_type == "EXCLUSION":
             match = _EXCEPTION_RE.search(clause_text_by_index.get(rule.clause_index, ""))
             if match:
