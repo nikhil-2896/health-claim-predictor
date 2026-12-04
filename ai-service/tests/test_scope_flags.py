@@ -35,3 +35,20 @@ def test_initial_waiting_without_a_key_is_untouched():
 def test_pre_existing_waiting_with_a_key_is_not_flagged():
     out = add_risk_flags([make("PRE_EXISTING_WAITING", "pre existing diseases", 48, "MONTHS")], {1: "text"})
     assert not out[0].needs_review
+
+
+def test_pre_existing_waiting_that_names_another_cover_is_flagged():
+    out = add_risk_flags([make("PRE_EXISTING_WAITING", "critical illness", 3, "MONTHS")], {1: "text"})
+    assert out[0].needs_review
+    assert "critical illness" in out[0].review_reason
+    assert "not to the base policy" in out[0].review_reason
+
+
+def test_pre_existing_waiting_keyed_ped_is_not_flagged():
+    out = add_risk_flags([make("PRE_EXISTING_WAITING", "PED", 36, "MONTHS")], {1: "text"})
+    assert not out[0].needs_review
+
+
+def test_pre_existing_waiting_without_a_key_is_untouched():
+    out = add_risk_flags([make("PRE_EXISTING_WAITING", None, 24, "MONTHS")], {1: "text"})
+    assert not out[0].needs_review

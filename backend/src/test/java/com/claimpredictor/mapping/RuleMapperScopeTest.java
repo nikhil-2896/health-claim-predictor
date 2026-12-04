@@ -1,6 +1,7 @@
 package com.claimpredictor.mapping;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
@@ -65,5 +66,31 @@ class RuleMapperScopeTest {
                 List.of(rule("PRE_EXISTING_WAITING", "pre existing diseases", "48", "MONTHS")),
                 SI, "knee replacement", false);
         assertEquals(Integer.valueOf(48), mapped.ruleSet().preExistingWaitingMonths());
+    }
+
+    @Test
+    void aPreExistingWaitingPeriodThatNamesAnotherCoverIsNotApplied() {
+        MappedRules mapped = RuleMapper.map(
+                List.of(rule("PRE_EXISTING_WAITING", "critical illness", "3", "MONTHS")),
+                SI, "knee replacement", false);
+        assertNull(mapped.ruleSet().preExistingWaitingMonths());
+        assertTrue(mapped.notes().stream()
+                .anyMatch(n -> n.contains("critical illness") && n.contains("not applied")));
+    }
+
+    @Test
+    void theBasePreExistingWaitingPeriodWinsOverACoverSpecificOne() {
+        MappedRules mapped = RuleMapper.map(List.of(
+                rule("PRE_EXISTING_WAITING", "critical illness", "48", "MONTHS"),
+                rule("PRE_EXISTING_WAITING", "pre existing diseases", "24", "MONTHS")),
+                SI, "knee replacement", false);
+        assertEquals(Integer.valueOf(24), mapped.ruleSet().preExistingWaitingMonths());
+    }
+
+    @Test
+    void aPreExistingWaitingPeriodKeyedPedStillApplies() {
+        MappedRules mapped = RuleMapper.map(
+                List.of(rule("PRE_EXISTING_WAITING", "PED", "36", "MONTHS")), SI, "knee replacement", false);
+        assertEquals(Integer.valueOf(36), mapped.ruleSet().preExistingWaitingMonths());
     }
 }

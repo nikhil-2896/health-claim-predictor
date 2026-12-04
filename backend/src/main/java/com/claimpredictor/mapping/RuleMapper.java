@@ -14,8 +14,8 @@ import com.claimpredictor.engine.RuleSet;
  * Turns a policy's confirmed rules into the RuleSet for ONE claim (one selected treatment).
  * Pure Java. Rules it cannot apply safely are reported as notes, never silently dropped:
  * a wrong rejection of a valid claim is the worst error this product can make.
- * A co-pay or an initial waiting period that names a specific cover or benefit is never
- * applied to every claim.
+ * A co-pay or an initial waiting period that names a specific cover or benefit, and a
+ * pre-existing waiting period that names another cover, are never applied to every claim.
  */
 public final class RuleMapper {
 
@@ -86,7 +86,10 @@ public final class RuleMapper {
                     }
                 }
                 case "PRE_EXISTING_WAITING" -> {
-                    if (r.value() != null && "MONTHS".equals(unit)) {
+                    if (namesAnotherCover(r)) {
+                        notes.add(waitingText(r, unit) + " for pre-existing conditions applies to '"
+                                + TreatmentAliases.normalize(r.key()) + "' only, not to every claim, so it was not applied.");
+                    } else if (r.value() != null && "MONTHS".equals(unit)) {
                         preExisting.offerMax(r.value(), r.sourceClauseId());
                     } else {
                         notes.add("The pre-existing waiting period could not be read as a number of months and was not applied.");
@@ -178,6 +181,16 @@ public final class RuleMapper {
 
     private static boolean hasKey(RuleData r) {
         return r.key() != null && !r.key().isBlank();
+    }
+
+    /** A pre-existing waiting period whose key names something other than pre-existing diseases belongs to another cover. */
+    private static boolean namesAnotherCover(RuleData r) {
+        if (!hasKey(r)) {
+            return false;
+        }
+        String key = TreatmentAliases.normalize(r.key());
+        return !(key.contains("pre-exist") || key.contains("pre exist") || key.contains("preexist")
+                || key.matches(".*\\bped\\b.*"));
     }
 
     private static String coPayText(RuleData r) {

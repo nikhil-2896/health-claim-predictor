@@ -5,6 +5,12 @@ import re
 # and the next word must start with a capital letter or "(".
 _NUMBERED_RE = re.compile(r"^(?P<label>\d{1,2}(?:\.\d{1,2}){1,3}|\d{1,2}[.)])\s+(?=[A-Z(])")
 
+# Exclusion codes some insurers print: "Code- Excl07: Change of Gender", optionally behind an
+# enumerator such as "iv." or "4.". Each coded exclusion is its own clause.
+_CODE_RE = re.compile(
+    r"^(?:(?:\d{1,2}|[ivxlcdm]+)[.)]\s+)?Code\s*-?\s*(?P<code>Excl\s?\d{2})\b", re.IGNORECASE
+)
+
 # Definitions with a quoted term: “Hospital” means ...
 _TERM_RE = re.compile(r'^[“"](?P<term>[^”"]{2,80})[”"]')
 
@@ -41,6 +47,10 @@ _ADMIN_RE = re.compile(
 )
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[.;:])\s+")
+# A bullet glyph starts a list item. Lettered or numbered lines ("a) Expenses ...") often start an
+# intro paragraph instead, so only a real bullet marks where the list begins.
+_BULLET_RE = re.compile(r"^\s*[•·*–-]\s")
+_LIST_ITEM_RE = re.compile(r"^\s*(?:[•\-*·]|\(?[a-z0-9]{1,3}[.)])(?:\s|$)")
 
 # label, section, page, text
 _Group = tuple[str | None, str | None, int, str]
@@ -54,11 +64,12 @@ def is_definition(text: str) -> bool:
 
 def split_into_clauses(pages: list[str], max_chars: int = 1500, min_chars: int = 40) -> list[dict]:
     """
-    Splits policy text into clauses at numbered headings and definition terms.
-    - a short parent heading ("4. Exclusions") is merged into its first child ("4.1 ...")
+    Splits policy text into clauses at numbered headings, exclusion codes and definition terms.
+    - a short parent heading ("4. Exclusions") is merged into its first child ("4.1 ..." or "Code- Excl04")
     - short sibling clauses ("6. Treatment outside India.") stay separate
     - clauses longer than max_chars are cut at line boundaries, and every continuation chunk
-      repeats the clause's opening, so a list never loses the sentence that introduces it
+      repeats the clause's intro (everything before its first bullet), so a list never loses
+      the sentence that says what the items mean
     Returns dicts: {index, label, section, page, text}
     """
     groups = _group_by_heading(pages)
@@ -86,10 +97,18 @@ def split_into_clauses(pages: list[str], max_chars: int = 1500, min_chars: int =
 
 
 def _is_child(parent: str | None, child: str | None) -> bool:
-    return parent is not None and child is not None and child.startswith(parent + ".")
+    if parent is None or child is None:
+        return False
+    if child.startswith(parent + "."):
+        return True
+    # "5. Permanent Exclusions" followed directly by "Code- Excl04: ..."
+    return parent.isdigit() and child.lower().startswith("excl")
 
 
 def _heading_label(line: str) -> str | None:
+    match = _CODE_RE.match(line)
+    if match:
+        return match.group("code").replace(" ", "").capitalize()
     match = _NUMBERED_RE.match(line)
     if match:
         return match.group("label").rstrip(".)")
@@ -185,15 +204,33 @@ def _pack_one(parts: list[str], start: int, budget: int) -> tuple[str, int]:
     return current, i
 
 
-def _context(first: str, limit: int) -> str:
-    """The opening of a clause (heading plus intro sentence), cut at a sentence or line boundary."""
-    if len(first) <= limit:
-        return first
-    cut = first[:limit]
-    for separator in (". ", ".\n", ";\n", ":\n", "\n"):
-        position = cut.rfind(separator)
-        if position >= limit // 3:
-            return cut[: position + 1].rstrip()
+def _context(text: str, limit: int) -> str:
+    """
+    What every continuation chunk repeats: the clause's heading plus its intro, that is, every line
+    before the first bullet, cut at a line boundary to fit `limit`. Without any bullet it is the
+    heading plus the line after it, unless that line already is a list item.
+    """
+    lines = text.split("\n")
+    bullet = next((i for i, line in enumerate(lines) if i > 0 and _BULLET_RE.match(line)), None)
+    if bullet is not None:
+        end = bullet
+    elif len(lines) > 1 and not _LIST_ITEM_RE.match(lines[1]):
+        end = 2
+    else:
+        end = 1
+
+    kept: list[str] = []
+    size = 0
+    for line in lines[:end]:
+        extra = len(line) + (1 if kept else 0)
+        if size + extra > limit:
+            break
+        kept.append(line)
+        size += extra
+    if kept:
+        return "\n".join(kept)
+
+    cut = lines[0][:limit]  # even the heading is longer than the limit
     position = cut.rfind(" ")
     return (cut[:position] if position >= limit // 3 else cut).rstrip()
 
@@ -201,15 +238,15 @@ def _context(first: str, limit: int) -> str:
 def _chunk(text: str, max_chars: int) -> list[str]:
     """
     Splits a long clause into chunks of at most max_chars. Every chunk after the first starts with the
-    clause's opening, so the model still sees the sentence that explains what the list items mean.
+    clause's heading and intro, so the model still sees what the list items belong to.
     """
     if len(text) <= max_chars:
         return [text]
 
-    parts = _pieces(text, max_chars // 2)
+    parts = _pieces(text, max_chars // 3)
     first, i = _pack_one(parts, 0, max_chars)
     chunks = [first]
-    context = _context(first, min(300, max_chars // 3))
+    context = _context(text, max_chars // 2)
     budget = max_chars - len(context) - 1
     while i < len(parts):
         body, i = _pack_one(parts, i, budget)

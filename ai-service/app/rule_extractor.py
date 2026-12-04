@@ -5,6 +5,7 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from app.clause_splitter import is_definition
+from app.coded_exclusions import coded_exclusions
 from app.llm import LlmBusy, LlmError, pydantic_schema
 from app.prompts import SYSTEM_PROMPT
 from app.risk_flags import add_risk_flags
@@ -33,6 +34,10 @@ _SR_NO_RE = re.compile(r"\bSr\.?\s*No\b", re.IGNORECASE)
 _NUMERIC_LINE_RE = re.compile(r"^\d{1,3}$")
 
 _TRANSLATE = str.maketrans({"“": '"', "”": '"', "‘": "'", "’": "'", "–": "-", "—": "-", "•": " "})
+# A word broken across two lines with a hyphen ("intra-" / "operatively") is the same word joined.
+_HYPHEN_BREAK_RE = re.compile(r"(?<=\w)-\s+(?=\w)")
+# A list marker at the start of a quote: "a) ", "2) ", "iv. ", "(b) "
+_LEADING_ENUM_RE = re.compile(r"^\(?(?:[a-z]{1,4}|\d{1,2})[.)]\s+")
 _NUMBER_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _UNITS = {
     "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
@@ -104,7 +109,21 @@ def build_prompt(batch: list[dict]) -> str:
 
 
 def _norm(text: str) -> str:
-    return " ".join(text.translate(_TRANSLATE).lower().split())
+    """Lowercase, one space between words, a hyphen-broken word joined: the form used to compare quotes."""
+    collapsed = " ".join(text.translate(_TRANSLATE).lower().split())
+    return _HYPHEN_BREAK_RE.sub("-", collapsed)
+
+
+def _quote_found(quote: str, haystack: str) -> bool:
+    """
+    A quote must be verbatim. The one tolerated difference is its leading list marker ("a)", "2)",
+    "iv."), which is layout and which models mistype. The rest must still be an exact copy.
+    """
+    q = _norm(quote)
+    if q in haystack:
+        return True
+    stripped = _LEADING_ENUM_RE.sub("", q, count=1)
+    return stripped != q and len(stripped) >= 10 and stripped in haystack
 
 
 def _word_numbers(text: str) -> set[float]:
@@ -149,7 +168,7 @@ def verify(rule: ExtractedRule, clause_text: str | None) -> tuple[VerifiedRule |
     if not quotes or sum(len(q) for q in quotes) < 10:
         return None, "evidence is missing or too short"
     haystack = _norm(clause_text)
-    if any(q not in haystack for q in quotes):
+    if not all(_quote_found(q, haystack) for q in quotes):
         return None, "evidence is not an exact copy of the clause text"
 
     reason = None
@@ -211,6 +230,8 @@ def extract_rules(clauses: list[dict], llm: Llm, max_batch_chars: int = 12000) -
             seen.add(identity)
             rules.append(verified)
 
+    # Standard exclusion codes ("Code- Excl07: ...") are read by a fixed pattern: the model skips them.
+    rules = rules + coded_exclusions(relevant, rules)
     # Deterministic checks that do not rely on the model's own confidence.
     rules = add_risk_flags(rules, {c["index"]: c["text"] for c in clauses})
     return ExtractionResult(rules, rejected, errors, len(batches), len(relevant))
