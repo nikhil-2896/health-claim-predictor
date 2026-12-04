@@ -2,16 +2,16 @@ import { useState } from 'react'
 import type { RuleType, TreatmentOption } from '../api/types'
 
 const HINT: Partial<Record<RuleType, string>> = {
-  SUBLIMIT: 'has a limit',
-  SPECIFIC_WAITING: 'waiting period',
-  EXCLUSION: 'may be excluded',
+  SUBLIMIT: 'Sub-limit',
+  SPECIFIC_WAITING: 'Waiting period',
+  EXCLUSION: 'Exclusion',
 }
 
 function hintFor(option: TreatmentOption): string {
   return option.ruleTypes
     .map((type) => HINT[type])
     .filter(Boolean)
-    .join(', ')
+    .join(' · ')
 }
 
 interface Props {
@@ -28,7 +28,7 @@ export function TreatmentPicker({ treatments, value, onChange }: Props) {
   const known = treatments.find((t) => t.name === query)
   const starts = treatments.filter((t) => t.name.startsWith(query))
   const contains = treatments.filter((t) => !t.name.startsWith(query) && t.name.includes(query))
-  const matches = query === '' ? [] : [...starts, ...contains].slice(0, 8)
+  const matches = query === '' ? treatments.slice(0, 6) : [...starts, ...contains].slice(0, 8)
 
   return (
     <div
@@ -41,7 +41,7 @@ export function TreatmentPicker({ treatments, value, onChange }: Props) {
     >
       <input
         aria-label="Treatment or condition"
-        placeholder="For example: cataract, diabetes, dental, knee replacement"
+        placeholder="Search or type e.g. cataract, diabetes, knee replacement"
         value={value}
         onFocus={() => setOpen(true)}
         onChange={(e) => {
@@ -55,7 +55,7 @@ export function TreatmentPicker({ treatments, value, onChange }: Props) {
             <li key={option.name}>
               <button
                 type="button"
-                // keep the focus in the input so the click is not lost when the list closes
+                // keep focus in the input so click registers before blur closes the list
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
                   onChange(option.name)
@@ -70,14 +70,13 @@ export function TreatmentPicker({ treatments, value, onChange }: Props) {
         </ul>
       )}
       {known && (
-        <p className="picker-status" role="status">
-          This policy has specific rules for “{known.name}”: {hintFor(known)}.
+        <p className="picker-status is-known" role="status">
+          Policy rule found for “{known.name}”: {hintFor(known)}.
         </p>
       )}
       {query !== '' && !known && (
         <p className="picker-status" role="status">
-          Not on this policy&apos;s list. You can still estimate, and only the general rules (co-pay, waiting periods,
-          room limit) will apply.
+          No treatment-specific rule found—general rules (co-pay, waiting periods, room cap) will apply.
         </p>
       )}
     </div>

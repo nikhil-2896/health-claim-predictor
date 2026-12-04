@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/auth'
+import { ShieldIcon } from '../components/Icons'
 
 type Mode = 'login' | 'register'
 
@@ -42,8 +43,15 @@ export function AuthPage({ mode }: { mode: Mode }) {
   return (
     <div className="auth-page">
       <form className="card auth-card" onSubmit={handleSubmit}>
-        <h1>{isLogin ? 'Log in' : 'Create your account'}</h1>
-        <p className="muted">Find out what your health insurance will actually pay, before you reach the hospital.</p>
+        <div className="auth-brand">
+          <span className="brand-mark">
+            <ShieldIcon size={17} />
+          </span>
+          <span>Claim Predictor</span>
+        </div>
+
+        <h1>{isLogin ? 'Welcome back' : 'Create your account'}</h1>
+        <p className="auth-sub">Estimate what your health insurance will actually pay before hospital admission.</p>
 
         <label className="field">
           <span>Email</span>
@@ -51,18 +59,20 @@ export function AuthPage({ mode }: { mode: Mode }) {
             type="email"
             required
             autoComplete="email"
+            placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
 
         <label className="field">
-          <span>Password{isLogin ? '' : ' (at least 8 characters)'}</span>
+          <span>Password{isLogin ? '' : ' (8+ characters)'}</span>
           <input
             type="password"
             required
             minLength={isLogin ? undefined : 8}
             autoComplete={isLogin ? 'current-password' : 'new-password'}
+            placeholder="••••••••"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
@@ -70,7 +80,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
 
         {error && (
           <div className="error" role="alert">
-            {error.message}
+            <span>{error.message}</span>
             {error.details.length > 0 && (
               <ul>
                 {error.details.map((d) => (
@@ -81,11 +91,11 @@ export function AuthPage({ mode }: { mode: Mode }) {
           </div>
         )}
 
-        <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting ? 'Please wait…' : isLogin ? 'Log in' : 'Sign up'}
+        <button type="submit" className="btn btn-primary auth-submit" disabled={submitting}>
+          {submitting ? 'Please wait…' : isLogin ? 'Log in' : 'Create account'}
         </button>
 
-        <p className="muted">
+        <p className="auth-footer">
           {isLogin ? (
             <>
               New here? <Link to="/register">Create an account</Link>

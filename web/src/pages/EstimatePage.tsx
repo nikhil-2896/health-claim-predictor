@@ -6,6 +6,7 @@ import { errorText } from '../api/errors'
 import type { EstimateRequest, EstimateResponse, Policy, TreatmentOption } from '../api/types'
 import { EstimateResult } from '../components/EstimateResult'
 import { formatMoney } from '../components/format'
+import { ChevronLeftIcon } from '../components/Icons'
 import { TreatmentPicker } from '../components/TreatmentPicker'
 
 type Network = 'yes' | 'no' | ''
@@ -80,7 +81,7 @@ export function EstimatePage() {
   }, [policyId])
 
   useEffect(() => {
-    if (result) {
+    if (result && window.innerWidth <= 900) {
       resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
   }, [result])
@@ -108,7 +109,7 @@ export function EstimatePage() {
       return
     }
     if (network === '') {
-      setError("Say whether the hospital is in your insurer's network")
+      setError("Select whether the hospital is in your insurer's network")
       return
     }
     if (room === null || doctor === null || other === null || notPayable === null) {
@@ -153,7 +154,11 @@ export function EstimatePage() {
     )
   }
   if (loading) {
-    return <p className="muted">Loading…</p>
+    return (
+      <div className="card">
+        <p className="muted">Loading claim estimator…</p>
+      </div>
+    )
   }
   if (loadError || !policy) {
     return (
@@ -161,133 +166,236 @@ export function EstimatePage() {
         <div className="error" role="alert">
           {loadError ?? 'Policy not found'}
         </div>
-        <Link to="/">Back to your policies</Link>
+        <Link to="/" className="back-link">
+          <ChevronLeftIcon size={15} />
+          <span>Back to policies</span>
+        </Link>
       </>
     )
   }
   if (policy.status !== 'CONFIRMED') {
     return (
       <>
-        <p>
-          <Link to="/">← Back to your policies</Link>
-        </p>
+        <Link to="/" className="back-link">
+          <ChevronLeftIcon size={15} />
+          <span>All policies</span>
+        </Link>
         <div className="banner banner-warn">
-          Review and confirm this policy&apos;s rules before estimating a claim.{' '}
-          <Link to={`/policies/${policy.id}/review`}>Go to the review screen</Link>
+          <span>Review and confirm this policy&apos;s rules before estimating a claim.</span>
+          <Link to={`/policies/${policy.id}/review`} className="btn btn-sm">
+            Go to review
+          </Link>
         </div>
       </>
     )
   }
 
+  const daysPreview = Number(daysText)
+  const roomPreview = parseMoney(roomRent) ?? 0
+  const docPreview = parseMoney(proportional) ?? 0
+  const otherPreview = parseMoney(otherCharges) ?? 0
+  const totalPreview =
+    Number.isInteger(daysPreview) && daysPreview >= 0 ? roomPreview * daysPreview + docPreview + otherPreview : 0
+
   return (
     <>
-      <p>
-        <Link to="/">← Back to your policies</Link>
-      </p>
-      <h1>Estimate a claim</h1>
-      <p className="muted">
-        {policy.productName ?? policy.originalFilename ?? `Policy ${policy.id}`}
-        {policy.insurer ? ` · ${policy.insurer}` : ''} · cover counted from{' '}
-        {policy.continuousCoverSince ?? policy.startDate} · sum insured {formatMoney(policy.sumInsured ?? 0)}
-      </p>
+      <Link to="/" className="back-link">
+        <ChevronLeftIcon size={15} />
+        <span>All policies</span>
+      </Link>
 
-      <form className="card" onSubmit={handleSubmit}>
-        <h2>1. The treatment</h2>
-        <div className="field">
-          <span>What is the treatment or condition?</span>
-          <TreatmentPicker treatments={treatments} value={treatment} onChange={setTreatment} />
+      <div className="page-head">
+        <div>
+          <h1>Estimate a claim</h1>
+          <p className="page-sub">
+            {policy.productName ?? policy.originalFilename ?? `Policy ${policy.id}`}
+            {policy.insurer ? ` · ${policy.insurer}` : ''}
+          </p>
         </div>
+        <Link to={`/policies/${policy.id}/review`} className="btn btn-sm">
+          View confirmed rules
+        </Link>
+      </div>
 
-        <h2>2. The admission</h2>
-        <div className="form-row">
-          <label className="field">
-            <span>Admission date</span>
-            <input type="date" required value={admissionDate} onChange={(e) => setAdmissionDate(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Days in hospital</span>
-            <input
-              type="number"
-              min="0"
-              step="1"
-              required
-              value={daysText}
-              onChange={(e) => setDaysText(e.target.value)}
-            />
-          </label>
-        </div>
-
-        <fieldset>
-          <legend>Is the hospital in your insurer&apos;s network?</legend>
-          <label className="check">
-            <input type="radio" name="network" checked={network === 'yes'} onChange={() => setNetwork('yes')} />
-            Yes, a network hospital (cashless)
-          </label>
-          <label className="check">
-            <input type="radio" name="network" checked={network === 'no'} onChange={() => setNetwork('no')} />
-            No, a non-network hospital
-          </label>
-          <p className="small muted">If you are not sure, the hospital&apos;s insurance desk can tell you.</p>
-        </fieldset>
-
-        <label className="check">
-          <input type="checkbox" checked={accident} onChange={(e) => setAccident(e.target.checked)} />
-          The admission is because of an accident
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={preExisting} onChange={(e) => setPreExisting(e.target.checked)} />
-          The condition existed before I bought the policy (pre-existing)
-        </label>
-
-        <h2>3. The bill (from the hospital&apos;s estimate)</h2>
-        <div className="form-row">
-          <label className="field">
-            <span>Room rent per day (₹)</span>
-            <input type="number" min="0" step="any" value={roomRent} onChange={(e) => setRoomRent(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Doctor, surgeon, OT and nursing charges (₹)</span>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={proportional}
-              onChange={(e) => setProportional(e.target.value)}
-            />
-          </label>
-        </div>
-        <div className="form-row">
-          <label className="field">
-            <span>Medicines, tests and all other charges (₹)</span>
-            <input
-              type="number"
-              min="0"
-              step="any"
-              value={otherCharges}
-              onChange={(e) => setOtherCharges(e.target.value)}
-            />
-          </label>
-          <label className="field">
-            <span>Of those, items insurers never pay (₹)</span>
-            <input type="number" min="0" step="any" value={nonPayable} onChange={(e) => setNonPayable(e.target.value)} />
-          </label>
-        </div>
-        <p className="small muted">
-          Items insurers never pay are things like consumables and registration fees. Leave this empty if you do not
-          know.
-        </p>
-
-        {error && (
-          <div className="error" role="alert">
-            {error}
+      <div className="estimate-grid">
+        <form className="card" onSubmit={handleSubmit}>
+          <div className="form-section">
+            <div className="section-title-row">
+              <h2>Treatment</h2>
+              <span className="section-step">Step 1 of 3</span>
+            </div>
+            <div className="field" style={{ marginBottom: 0 }}>
+              <span>What is the treatment or condition?</span>
+              <TreatmentPicker treatments={treatments} value={treatment} onChange={setTreatment} />
+            </div>
           </div>
-        )}
-        <button type="submit" className="btn btn-primary" disabled={submitting}>
-          {submitting ? 'Calculating…' : 'Estimate my claim'}
-        </button>
-      </form>
 
-      <div ref={resultRef}>{result && <EstimateResult result={result} treatment={submittedTreatment} />}</div>
+          <div className="form-section">
+            <div className="section-title-row">
+              <h2>Admission</h2>
+              <span className="section-step">Step 2 of 3</span>
+            </div>
+            <div className="form-row">
+              <label className="field">
+                <span>Admission date</span>
+                <input type="date" required value={admissionDate} onChange={(e) => setAdmissionDate(e.target.value)} />
+              </label>
+              <label className="field">
+                <span>Days in hospital</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  required
+                  value={daysText}
+                  onChange={(e) => setDaysText(e.target.value)}
+                />
+              </label>
+            </div>
+
+            <div className="field" style={{ marginBottom: '0.2rem' }}>
+              <span>Is the hospital in your insurer&apos;s network?</span>
+              <div className="segmented" role="group" aria-label="Network hospital">
+                <button
+                  type="button"
+                  className={`seg-btn ${network === 'yes' ? 'is-active' : ''}`}
+                  onClick={() => setNetwork('yes')}
+                >
+                  Yes, network (cashless)
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${network === 'no' ? 'is-active' : ''}`}
+                  onClick={() => setNetwork('no')}
+                >
+                  No, non-network
+                </button>
+              </div>
+            </div>
+
+            <div className="toggle-stack">
+              <label className="check">
+                <input type="checkbox" checked={accident} onChange={(e) => setAccident(e.target.checked)} />
+                Admission is due to an accident
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={preExisting} onChange={(e) => setPreExisting(e.target.checked)} />
+                Condition existed before buying the policy (pre-existing)
+              </label>
+            </div>
+          </div>
+
+          <div className="form-section">
+            <div className="section-title-row">
+              <h2>Hospital bill estimate</h2>
+              <span className="section-step">Step 3 of 3</span>
+            </div>
+            <div className="form-row">
+              <label className="field">
+                <span>Room rent per day</span>
+                <div className="input-prefix-wrap">
+                  <span className="input-prefix">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="0"
+                    value={roomRent}
+                    onChange={(e) => setRoomRent(e.target.value)}
+                  />
+                </div>
+              </label>
+              <label className="field">
+                <span>Doctor, surgeon, OT &amp; nursing</span>
+                <div className="input-prefix-wrap">
+                  <span className="input-prefix">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="0"
+                    value={proportional}
+                    onChange={(e) => setProportional(e.target.value)}
+                  />
+                </div>
+              </label>
+            </div>
+            <div className="form-row">
+              <label className="field">
+                <span>Medicines, tests &amp; other charges</span>
+                <div className="input-prefix-wrap">
+                  <span className="input-prefix">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="0"
+                    value={otherCharges}
+                    onChange={(e) => setOtherCharges(e.target.value)}
+                  />
+                </div>
+              </label>
+              <label className="field">
+                <span>Non-payable consumables (optional)</span>
+                <div className="input-prefix-wrap">
+                  <span className="input-prefix">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    placeholder="0"
+                    value={nonPayable}
+                    onChange={(e) => setNonPayable(e.target.value)}
+                  />
+                </div>
+              </label>
+            </div>
+            <p className="small muted">
+              Total entered bill: <strong className="tabular">{formatMoney(totalPreview)}</strong>
+            </p>
+          </div>
+
+          {error && (
+            <div className="error" role="alert">
+              {error}
+            </div>
+          )}
+
+          <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting}>
+            {submitting ? 'Calculating…' : 'Calculate payout estimate'}
+          </button>
+        </form>
+
+        <div ref={resultRef} className="estimate-sticky">
+          {result ? (
+            <EstimateResult result={result} treatment={submittedTreatment} />
+          ) : (
+            <section className="card placeholder-card">
+              <div>
+                <h2>Policy snapshot</h2>
+                <p className="small muted">
+                  Fill in the treatment, admission, and estimated charges on the left to see a line-by-line payout
+                  breakdown.
+                </p>
+              </div>
+              <div className="kv-list">
+                <div>
+                  <div className="kv-label">Sum insured</div>
+                  <div className="kv-value tabular">{formatMoney(policy.sumInsured ?? 0)}</div>
+                </div>
+                <div>
+                  <div className="kv-label">Cover counted from</div>
+                  <div className="kv-value tabular">{policy.continuousCoverSince ?? policy.startDate}</div>
+                </div>
+              </div>
+              <p className="small muted">
+                {treatments.length} policy-specific treatment rule{treatments.length === 1 ? '' : 's'} loaded for
+                matching.
+              </p>
+            </section>
+          )}
+        </div>
+      </div>
     </>
   )
 }

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { DragEvent, FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { errorText } from '../api/errors'
 import type { Policy, PolicyStatus } from '../api/types'
+import { formatMoney } from '../components/format'
+import { ArrowRightIcon, FileTextIcon, TrashIcon, UploadIcon } from '../components/Icons'
 
 const MAX_BYTES = 10 * 1024 * 1024
 
@@ -21,6 +23,8 @@ export function PoliciesPage() {
   const [listError, setListError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<number | null>(null)
 
+  const [showUpload, setShowUpload] = useState(false)
+  const [dragging, setDragging] = useState(false)
   const [file, setFile] = useState<File | null>(null)
   const [insurer, setInsurer] = useState('')
   const [productName, setProductName] = useState('')
@@ -52,6 +56,16 @@ export function PoliciesPage() {
     return () => clearInterval(timer)
   }, [hasProcessing, load])
 
+  function handleDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault()
+    setDragging(false)
+    const dropped = event.dataTransfer.files?.[0]
+    if (dropped) {
+      setFile(dropped)
+      setFormError(null)
+    }
+  }
+
   async function handleUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError(null)
@@ -80,6 +94,7 @@ export function PoliciesPage() {
       setInsurer('')
       setProductName('')
       setFormKey((k) => k + 1)
+      setShowUpload(false)
     } catch (e) {
       setFormError(errorText(e))
     } finally {
@@ -116,36 +131,109 @@ export function PoliciesPage() {
     }
   }
 
+  const uploadOpen = showUpload || (!loading && policies.length === 0)
+
   return (
     <>
-      <h1>Your policies</h1>
-
-      <form key={formKey} className="card" onSubmit={handleUpload}>
-        <h2>Add a policy</h2>
-        <p className="muted">Upload the policy wording PDF (the terms and conditions document), up to 10 MB.</p>
-        <div className="form-row">
-          <label className="field">
-            <span>Policy PDF</span>
-            <input type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-          </label>
-          <label className="field">
-            <span>Insurer (optional)</span>
-            <input value={insurer} maxLength={255} onChange={(e) => setInsurer(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Product name (optional)</span>
-            <input value={productName} maxLength={255} onChange={(e) => setProductName(e.target.value)} />
-          </label>
+      <div className="page-head">
+        <div>
+          <h1>Your policies</h1>
+          <p className="page-sub">Upload a policy wording PDF, verify extracted rules, then estimate a claim.</p>
         </div>
-        {formError && (
-          <div className="error" role="alert">
-            {formError}
-          </div>
+        {policies.length > 0 && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              setFormError(null)
+              setShowUpload((open) => !open)
+            }}
+          >
+            <UploadIcon size={15} />
+            <span>{uploadOpen ? 'Close upload' : 'Add policy'}</span>
+          </button>
         )}
-        <button type="submit" className="btn btn-primary" disabled={uploading}>
-          {uploading ? 'Uploading…' : 'Upload'}
-        </button>
-      </form>
+      </div>
+
+      {uploadOpen && (
+        <form key={formKey} className="card upload-panel" onSubmit={handleUpload}>
+          <h2>Upload policy wording</h2>
+          <p className="small muted" style={{ marginBottom: '0.9rem' }}>
+            Upload the terms &amp; conditions PDF (up to 10 MB).
+          </p>
+
+          <label
+            className={`dropzone ${dragging ? 'is-drag' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragging(true)
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={handleDrop}
+          >
+            <input
+              type="file"
+              accept="application/pdf,.pdf"
+              onChange={(e) => {
+                setFile(e.target.files?.[0] ?? null)
+                setFormError(null)
+              }}
+            />
+            <span className="dropzone-icon">
+              <UploadIcon size={18} />
+            </span>
+            {file ? (
+              <>
+                <strong>{file.name}</strong>
+                <span className="small muted">{(file.size / (1024 * 1024)).toFixed(2)} MB · Click to change</span>
+              </>
+            ) : (
+              <>
+                <strong>Choose a PDF or drag it here</strong>
+                <span className="small muted">Policy wording document, max 10 MB</span>
+              </>
+            )}
+          </label>
+
+          <div className="form-row">
+            <label className="field">
+              <span>Insurer (optional)</span>
+              <input
+                value={insurer}
+                maxLength={255}
+                placeholder="e.g. HDFC ERGO"
+                onChange={(e) => setInsurer(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Product name (optional)</span>
+              <input
+                value={productName}
+                maxLength={255}
+                placeholder="e.g. Optima Secure"
+                onChange={(e) => setProductName(e.target.value)}
+              />
+            </label>
+          </div>
+
+          {formError && (
+            <div className="error" role="alert">
+              {formError}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: '0.6rem' }}>
+            <button type="submit" className="btn btn-primary" disabled={uploading}>
+              {uploading ? 'Uploading…' : 'Upload policy'}
+            </button>
+            {policies.length > 0 && (
+              <button type="button" className="btn btn-ghost" onClick={() => setShowUpload(false)}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      )}
 
       {listError && (
         <div className="error" role="alert">
@@ -153,74 +241,92 @@ export function PoliciesPage() {
         </div>
       )}
 
-      <section className="card">
-        <h2>Uploaded policies</h2>
-        {loading ? (
-          <p className="muted">Loading…</p>
-        ) : policies.length === 0 ? (
-          <p className="muted">No policies yet. Upload one above.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Policy</th>
-                <th>Insurer</th>
-                <th>Uploaded</th>
-                <th>Status</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {policies.map((p) => (
-                <tr key={p.id}>
-                  <td>{p.productName ?? p.originalFilename ?? `Policy ${p.id}`}</td>
-                  <td>{p.insurer ?? '—'}</td>
-                  <td>{new Date(p.createdAt).toLocaleDateString()}</td>
-                  <td>
-                    <span className={`badge badge-${p.status.toLowerCase()}`}>{STATUS_LABEL[p.status]}</span>
-                    {p.analysisError && <div className="small muted">{p.analysisError}</div>}
-                  </td>
-                  <td className="actions">
-                    {(p.status === 'UPLOADED' || p.status === 'FAILED') && (
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        disabled={busyId === p.id}
-                        onClick={() => void handleAnalyze(p.id)}
-                      >
-                        {p.status === 'FAILED' ? 'Try again' : 'Analyze'}
-                      </button>
-                    )}
-                    {p.status === 'READY_FOR_REVIEW' && (
-                      <Link className="btn btn-primary" to={`/policies/${p.id}/review`}>
-                        Review rules
-                      </Link>
-                    )}
-                    {p.status === 'CONFIRMED' && (
-                      <>
-                        <Link className="btn btn-primary" to={`/policies/${p.id}/estimate`}>
-                          Estimate a claim
-                        </Link>
-                        <Link className="btn" to={`/policies/${p.id}/review`}>
-                          View rules
-                        </Link>
-                      </>
-                    )}
+      {loading ? (
+        <div className="card">
+          <p className="muted">Loading your policies…</p>
+        </div>
+      ) : policies.length === 0 ? (
+        <div className="card empty-state">
+          <FileTextIcon size={28} className="muted" />
+          <h2>No policies uploaded yet</h2>
+          <p>Add your health insurance policy PDF above to extract waiting periods, co-pays, room limits, and exclusions.</p>
+        </div>
+      ) : (
+        <section className="policy-list" aria-label="Uploaded policies">
+          {policies.map((p) => {
+            const title = p.productName ?? p.originalFilename ?? `Policy ${p.id}`
+            return (
+              <article key={p.id} className="policy-item">
+                <div className="policy-main">
+                  <div className="policy-icon">
+                    <FileTextIcon size={18} />
+                  </div>
+                  <div className="policy-info">
+                    <div className="policy-title-row">
+                      <span className="policy-title">{title}</span>
+                      <span className={`badge badge-${p.status.toLowerCase()}`}>
+                        {p.status === 'PROCESSING' && <span className="pulse-dot" aria-hidden="true" />}
+                        {STATUS_LABEL[p.status]}
+                      </span>
+                    </div>
+                    <div className="policy-meta">
+                      {p.insurer && <span>{p.insurer}</span>}
+                      <span>Added {new Date(p.createdAt).toLocaleDateString()}</span>
+                      {p.status === 'CONFIRMED' && p.sumInsured !== null && (
+                        <span className="tabular">Sum insured {formatMoney(p.sumInsured)}</span>
+                      )}
+                      {p.status === 'CONFIRMED' && (p.continuousCoverSince ?? p.startDate) && (
+                        <span>Cover since {p.continuousCoverSince ?? p.startDate}</span>
+                      )}
+                    </div>
+                    {p.analysisError && <div className="policy-error">{p.analysisError}</div>}
+                  </div>
+                </div>
+
+                <div className="policy-actions">
+                  {(p.status === 'UPLOADED' || p.status === 'FAILED') && (
                     <button
                       type="button"
-                      className="btn btn-danger"
-                      disabled={busyId === p.id || p.status === 'PROCESSING'}
-                      onClick={() => void handleDelete(p)}
+                      className="btn btn-primary btn-sm"
+                      disabled={busyId === p.id}
+                      onClick={() => void handleAnalyze(p.id)}
                     >
-                      Delete
+                      {p.status === 'FAILED' ? 'Try again' : 'Analyze policy'}
                     </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+                  )}
+                  {p.status === 'READY_FOR_REVIEW' && (
+                    <Link className="btn btn-primary btn-sm" to={`/policies/${p.id}/review`}>
+                      <span>Review rules</span>
+                      <ArrowRightIcon size={14} />
+                    </Link>
+                  )}
+                  {p.status === 'CONFIRMED' && (
+                    <>
+                      <Link className="btn btn-primary btn-sm" to={`/policies/${p.id}/estimate`}>
+                        <span>Estimate claim</span>
+                        <ArrowRightIcon size={14} />
+                      </Link>
+                      <Link className="btn btn-sm" to={`/policies/${p.id}/review`}>
+                        View rules
+                      </Link>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    aria-label={`Delete ${title}`}
+                    title="Delete policy"
+                    disabled={busyId === p.id || p.status === 'PROCESSING'}
+                    onClick={() => void handleDelete(p)}
+                  >
+                    <TrashIcon size={15} />
+                  </button>
+                </div>
+              </article>
+            )
+          })}
+        </section>
+      )}
     </>
   )
 }

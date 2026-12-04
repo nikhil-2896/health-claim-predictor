@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import type { Rule, RuleCondition, RuleUnit, RuleUpdate } from '../api/types'
-import { CONDITION_LABEL, UNIT_LABEL, describeRule } from './ruleText'
+import { AlertIcon, CheckIcon } from './Icons'
+import { CONDITION_LABEL, RULE_TYPE_TITLE, UNIT_LABEL, describeRule } from './ruleText'
 
 type CardState = 'pending' | 'confirmed' | 'edited' | 'rejected' | 'accepted'
 
 const STATE_LABEL: Record<CardState, string> = {
-  pending: 'Needs your review',
-  confirmed: 'Confirmed by you',
-  edited: 'Edited by you',
+  pending: 'Needs review',
+  confirmed: 'Confirmed',
+  edited: 'Edited',
   rejected: 'Rejected',
   accepted: 'Accepted',
 }
@@ -88,7 +89,7 @@ export function RuleCard({ rule, readOnly, busy, onUpdate }: Props) {
 
   const source = rule.source
   const where = source
-    ? [source.label ? `clause ${source.label}` : null, source.page ? `page ${source.page}` : null, source.section]
+    ? [source.label ? `Clause ${source.label}` : null, source.page ? `p. ${source.page}` : null, source.section]
         .filter(Boolean)
         .join(' · ')
     : ''
@@ -96,17 +97,25 @@ export function RuleCard({ rule, readOnly, busy, onUpdate }: Props) {
   return (
     <article className={`rule-card state-${state}`}>
       <div className="rule-head">
-        <p className="rule-text">{describeRule(rule)}</p>
+        <div>
+          <div className="rule-kind">{RULE_TYPE_TITLE[rule.ruleType]}</div>
+          <p className="rule-text">{describeRule(rule)}</p>
+        </div>
         <span className={`tag tag-${state}`}>{STATE_LABEL[state]}</span>
       </div>
 
-      {rule.needsReview && rule.reviewReason && <p className="review-reason">⚠ {rule.reviewReason}</p>}
+      {rule.needsReview && rule.reviewReason && (
+        <p className="review-reason">
+          <AlertIcon size={15} />
+          <span>{rule.reviewReason}</span>
+        </p>
+      )}
 
       {rule.evidence.length > 0 && <blockquote className="evidence">{rule.evidence.join(' … ')}</blockquote>}
 
       {source && (
         <details className="source">
-          <summary>Source: {where || 'policy clause'}</summary>
+          <summary>Source: {where || 'Policy clause'}</summary>
           <p className="clause-text">{source.text}</p>
         </details>
       )}
@@ -114,7 +123,7 @@ export function RuleCard({ rule, readOnly, busy, onUpdate }: Props) {
       {editing && (
         <div className="edit-form">
           <label className="field">
-            <span>What it applies to</span>
+            <span>Applies to</span>
             <input value={key} placeholder="whole policy" onChange={(e) => setKey(e.target.value)} />
           </label>
           <label className="field">
@@ -132,7 +141,7 @@ export function RuleCard({ rule, readOnly, busy, onUpdate }: Props) {
             </select>
           </label>
           <label className="field">
-            <span>When it applies</span>
+            <span>Condition</span>
             <select value={condition} onChange={(e) => setCondition(e.target.value as RuleCondition)}>
               {CONDITIONS.map((c) => (
                 <option key={c} value={c}>
@@ -147,10 +156,10 @@ export function RuleCard({ rule, readOnly, busy, onUpdate }: Props) {
             </div>
           )}
           <div className="rule-actions">
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void saveEdit()}>
-              Save (also confirms)
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void saveEdit()}>
+              Save &amp; confirm
             </button>
-            <button type="button" className="btn" onClick={() => setEditing(false)}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(false)}>
               Cancel
             </button>
           </div>
@@ -162,22 +171,23 @@ export function RuleCard({ rule, readOnly, busy, onUpdate }: Props) {
           {state === 'pending' && (
             <button
               type="button"
-              className="btn btn-primary"
+              className="btn btn-primary btn-sm"
               disabled={busy}
               onClick={() => void onUpdate(rule.id, { confirmed: true })}
             >
-              Confirm
+              <CheckIcon size={14} />
+              <span>Confirm</span>
             </button>
           )}
           {state !== 'rejected' && (
-            <button type="button" className="btn" disabled={busy} onClick={startEdit}>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={startEdit}>
               Edit
             </button>
           )}
           {state !== 'rejected' && (
             <button
               type="button"
-              className="btn btn-danger"
+              className="btn btn-danger btn-sm"
               disabled={busy}
               onClick={() => void onUpdate(rule.id, { rejected: true })}
             >
@@ -187,21 +197,21 @@ export function RuleCard({ rule, readOnly, busy, onUpdate }: Props) {
           {state === 'rejected' && (
             <button
               type="button"
-              className="btn"
+              className="btn btn-sm"
               disabled={busy}
               onClick={() => void onUpdate(rule.id, { rejected: false })}
             >
-              Undo reject
+              Restore
             </button>
           )}
           {rule.needsReview && (state === 'confirmed' || state === 'edited') && (
             <button
               type="button"
-              className="btn"
+              className="btn btn-ghost btn-sm"
               disabled={busy}
               onClick={() => void onUpdate(rule.id, { confirmed: false })}
             >
-              Review again
+              Mark for review
             </button>
           )}
         </div>
