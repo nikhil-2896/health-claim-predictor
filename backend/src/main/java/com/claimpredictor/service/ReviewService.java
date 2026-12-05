@@ -134,6 +134,6 @@ public class ReviewService {
     private Clause clauseOf(PolicyRule rule) {
         return rule.getSourceClauseId() == null
                 ? null
-                : clauseRepository.findById(rule.getSourceClauseId()).orElse(null);
+                : clauseRepository.findByIdAndPolicyId(rule.getSourceClauseId(), rule.getPolicyId()).orElse(null);
     }
 }

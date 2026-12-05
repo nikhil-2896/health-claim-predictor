@@ -8,6 +8,8 @@ import java.util.Optional;
 
 import javax.crypto.SecretKey;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -18,12 +20,26 @@ import io.jsonwebtoken.security.Keys;
 @Service
 public class JwtService {
 
+    private static final Logger log = LoggerFactory.getLogger(JwtService.class);
+    private static final int MIN_SECRET_BYTES = 32;
+
     private final SecretKey key;
     private final Duration expiration;
 
-    public JwtService(@Value("${app.jwt.secret}") String secret,
+    public JwtService(@Value("${app.jwt.secret:}") String secret,
                       @Value("${app.jwt.expiration-minutes}") long expirationMinutes) {
-        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        String trimmed = secret == null ? "" : secret.trim();
+        if (trimmed.isEmpty()) {
+            // Avoid committing a static fallback key; local runs get a fresh random key per boot.
+            log.warn("JWT_SECRET is not set; generated an ephemeral signing key for this run");
+            this.key = Jwts.SIG.HS256.key().build();
+        } else {
+            byte[] bytes = trimmed.getBytes(StandardCharsets.UTF_8);
+            if (bytes.length < MIN_SECRET_BYTES) {
+                throw new IllegalStateException("JWT_SECRET must be at least " + MIN_SECRET_BYTES + " bytes");
+            }
+            this.key = Keys.hmacShaKeyFor(bytes);
+        }
         this.expiration = Duration.ofMinutes(expirationMinutes);
     }
 

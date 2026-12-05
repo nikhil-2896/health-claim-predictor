@@ -5,9 +5,9 @@ spring:
   application:
     name: claim-predictor
   datasource:
-    url: jdbc:postgresql://localhost:5433/claimdb
-    username: claim
-    password: claim
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/claimdb}
+    username: ${DB_USER:claim}
+    password: ${DB_PASSWORD:claim}
   jpa:
     open-in-view: false
     hibernate:
@@ -21,12 +21,14 @@ spring:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+    secret: ${JWT_SECRET:}
     expiration-minutes: 120
   storage:
     dir: ${STORAGE_DIR:./uploads}
+    max-policies-per-user: 25
   ai:
     base-url: ${AI_SERVICE_URL:http://localhost:8000}
+    api-key: ${AI_SERVICE_API_KEY:}
     connect-timeout-seconds: 5
     read-timeout-seconds: 300
     stale-after-minutes: 10

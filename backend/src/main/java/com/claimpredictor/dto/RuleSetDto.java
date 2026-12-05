@@ -17,8 +17,8 @@ public record RuleSetDto(
         @PositiveOrZero BigDecimal roomRentCapPerDay,
         @DecimalMin("0") @DecimalMax("100") BigDecimal coPayPercent,
         @PositiveOrZero Integer initialWaitingDays,
-        Map<String, Integer> specificWaitingMonths,
-        Map<String, BigDecimal> subLimits,
+        Map<String, @NotNull @PositiveOrZero Integer> specificWaitingMonths,
+        Map<String, @NotNull @PositiveOrZero BigDecimal> subLimits,
         Set<String> exclusions,
         Map<String, Long> sourceClauseIds) {
 

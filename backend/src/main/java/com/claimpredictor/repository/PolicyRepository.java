@@ -11,12 +11,17 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.claimpredictor.entity.Policy;
+import com.claimpredictor.entity.PolicyStatus;
 
 import jakarta.persistence.LockModeType;
 
 public interface PolicyRepository extends JpaRepository<Policy, Long> {
 
     List<Policy> findByUserIdOrderByCreatedAtDesc(Long userId);
+
+    long countByUserId(Long userId);
+
+    boolean existsByUserIdAndStatus(Long userId, PolicyStatus status);
 
     Optional<Policy> findByIdAndUserId(Long id, Long userId);
 

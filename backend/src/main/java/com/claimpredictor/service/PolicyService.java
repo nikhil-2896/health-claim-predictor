@@ -2,12 +2,14 @@ package com.claimpredictor.service;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.claimpredictor.dto.PolicyResponse;
 import com.claimpredictor.entity.Policy;
+import com.claimpredictor.exception.ConflictException;
 import com.claimpredictor.exception.NotFoundException;
 import com.claimpredictor.repository.PolicyRepository;
 
@@ -16,14 +18,20 @@ public class PolicyService {
 
     private final PolicyRepository policyRepository;
     private final FileStorageService storage;
+    private final int maxPoliciesPerUser;
 
-    public PolicyService(PolicyRepository policyRepository, FileStorageService storage) {
+    public PolicyService(PolicyRepository policyRepository, FileStorageService storage,
+                         @Value("${app.storage.max-policies-per-user:25}") int maxPoliciesPerUser) {
         this.policyRepository = policyRepository;
         this.storage = storage;
+        this.maxPoliciesPerUser = maxPoliciesPerUser;
     }
 
     @Transactional
     public PolicyResponse upload(Long userId, MultipartFile file, String insurer, String productName) {
+        if (policyRepository.countByUserId(userId) >= maxPoliciesPerUser) {
+            throw new ConflictException("Maximum of " + maxPoliciesPerUser + " policies reached. Delete one first.");
+        }
         String path = storage.store(userId, file);
         try {
             Policy policy = new Policy(userId, clean(insurer), clean(productName),

@@ -24,10 +24,13 @@ public class AiClientConfig {
                 .build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(Duration.ofSeconds(props.readTimeoutSeconds()));
-        return RestClient.builder()
+        RestClient.Builder builder = RestClient.builder()
                 .baseUrl(props.baseUrl())
-                .requestFactory(factory)
-                .build();
+                .requestFactory(factory);
+        if (props.apiKey() != null && !props.apiKey().isBlank()) {
+            builder.defaultHeader("X-API-Key", props.apiKey().trim());
+        }
+        return builder.build();
     }
 
     /** Small bounded pool: at most 2 analyses run at once, 10 wait, anything beyond is rejected. */

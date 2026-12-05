@@ -1,5 +1,6 @@
 package com.claimpredictor.service;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -19,12 +20,15 @@ import com.claimpredictor.dto.PolicyResponse;
 import com.claimpredictor.dto.RuleResponse;
 import com.claimpredictor.entity.Clause;
 import com.claimpredictor.entity.Policy;
+import com.claimpredictor.entity.PolicyStatus;
 import com.claimpredictor.exception.AiServiceException;
 import com.claimpredictor.exception.ConflictException;
 import com.claimpredictor.exception.NotFoundException;
+import com.claimpredictor.exception.TooManyRequestsException;
 import com.claimpredictor.repository.ClauseRepository;
 import com.claimpredictor.repository.PolicyRepository;
 import com.claimpredictor.repository.PolicyRuleRepository;
+import com.claimpredictor.security.RateLimiter;
 
 @Service
 public class PolicyAnalysisService {
@@ -39,6 +43,7 @@ public class PolicyAnalysisService {
     private final AiServiceClient aiClient;
     private final FileStorageService storage;
     private final ThreadPoolTaskExecutor executor;
+    private final RateLimiter analyzeLimiter = new RateLimiter(10, Duration.ofHours(1));
 
     public PolicyAnalysisService(PolicyRepository policyRepository, ClauseRepository clauseRepository,
                                  PolicyRuleRepository ruleRepository, AnalysisTransactions transactions,
@@ -55,6 +60,13 @@ public class PolicyAnalysisService {
 
     /** Claims the policy and starts the background job. Returns immediately. */
     public PolicyResponse start(Long userId, Long policyId) {
+        if (policyRepository.existsByUserIdAndStatus(userId, PolicyStatus.PROCESSING)) {
+            throw new ConflictException("Wait for your current policy analysis to finish before starting another");
+        }
+        long retryAfter = analyzeLimiter.tryAcquire("analyze:" + userId);
+        if (retryAfter > 0) {
+            throw new TooManyRequestsException("Too many analysis requests. Try again later.", retryAfter);
+        }
         transactions.claim(userId, policyId);
         try {
             executor.execute(() -> process(policyId));
