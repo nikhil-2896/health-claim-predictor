@@ -4,6 +4,7 @@ from collections import Counter
 import pymupdf
 
 MAX_PAGES = 300
+MAX_TEXT_CHARS = 2_000_000
 MIN_CHARS_PER_PAGE = 40
 
 _BULLET = "•"
@@ -29,7 +30,15 @@ def extract_pages(data: bytes) -> list[str]:
             raise PdfError("PDF is password protected")
         if doc.page_count > MAX_PAGES:
             raise PdfError(f"PDF has too many pages (max {MAX_PAGES})")
-        return [page.get_text("text") for page in doc]
+        pages: list[str] = []
+        total_chars = 0
+        for page in doc:
+            text = page.get_text("text")
+            total_chars += len(text)
+            if total_chars > MAX_TEXT_CHARS:
+                raise PdfError("PDF text exceeds maximum allowed size")
+            pages.append(text)
+        return pages
 
 
 def _norm(line: str) -> str:

@@ -1,4 +1,6 @@
-from fastapi import FastAPI, File, HTTPException, UploadFile
+import hmac
+
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 
 from app import config
 from app.clause_splitter import split_into_clauses
@@ -11,6 +13,12 @@ from app.schemas import Clause, ExtractResponse
 MAX_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(title="Claim Predictor AI Service")
+
+
+def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
+    expected = config.AI_SERVICE_API_KEY
+    if expected and (not x_api_key or not hmac.compare_digest(x_api_key, expected)):
+        raise HTTPException(status_code=401, detail="Unauthorized")
 
 
 def _read_pages(file: UploadFile) -> list[str]:
@@ -32,7 +40,7 @@ def health() -> dict[str, str]:
 
 # Plain `def` (not async): PDF parsing and the blocking HTTP call to the LLM run in
 # worker threads, so one slow request does not block the event loop.
-@app.post("/extract", response_model=ExtractResponse)
+@app.post("/extract", response_model=ExtractResponse, dependencies=[Depends(require_api_key)])
 def extract(file: UploadFile = File(...)) -> ExtractResponse:
     pages = _read_pages(file)
     clauses = [Clause(**c) for c in split_into_clauses(pages)]
@@ -44,7 +52,7 @@ def extract(file: UploadFile = File(...)) -> ExtractResponse:
     )
 
 
-@app.post("/analyze-policy", response_model=AnalysisResponse)
+@app.post("/analyze-policy", response_model=AnalysisResponse, dependencies=[Depends(require_api_key)])
 def analyze_policy(file: UploadFile = File(...)) -> AnalysisResponse:
     if not config.GEMINI_API_KEY:
         raise HTTPException(status_code=503, detail="AI provider is not configured")

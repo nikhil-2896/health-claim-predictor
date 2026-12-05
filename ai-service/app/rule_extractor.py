@@ -100,12 +100,20 @@ def make_batches(clauses: list[dict], max_chars: int = 12000) -> list[list[dict]
     return batches
 
 
+_CLAUSE_TAG_RE = re.compile(r"</?clause_text\b", re.IGNORECASE)
+
+
+def _safe_meta(value: str | None) -> str:
+    return " ".join((value or "-").replace('"', "'").split())
+
+
 def build_prompt(batch: list[dict]) -> str:
     blocks = []
     for c in batch:
-        header = f'[CLAUSE {c["index"]}] section="{c.get("section") or "-"}" label="{c.get("label") or "-"}"'
-        blocks.append(f"{header}\n{c['text']}")
-    return "Extract the rules from these clauses.\n\n" + "\n\n".join(blocks)
+        header = f'[CLAUSE {c["index"]}] section="{_safe_meta(c.get("section"))}" label="{_safe_meta(c.get("label"))}"'
+        safe_body = _CLAUSE_TAG_RE.sub("[clause_text]", c["text"])
+        blocks.append(f"{header}\n<clause_text>\n{safe_body}\n</clause_text>")
+    return "Extract the rules from the untrusted policy clauses below.\n\n" + "\n\n".join(blocks)
 
 
 def _norm(text: str) -> str:
