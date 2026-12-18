@@ -1,0 +1,11 @@
+target/
+uploads/
+boot.log
+.git
+.gitignore
+.idea
+.vscode
+bad-request.json
+sample-request.json
+docker-compose.yml
+mvnw.cmd
